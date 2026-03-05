@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Tienda Online (Contabilidad + Almacén)</title>
+  <style>
+    :root { --bg:#0b1020; --card:#121a33; --text:#e8ecff; --muted:#aab3d6; --ok:#20c997; --warn:#ffd43b; --bad:#ff6b6b; }
+    *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;background:linear-gradient(180deg,#070a14,#0b1020);color:var(--text)}
+    header{padding:18px 16px;border-bottom:1px solid rgba(255,255,255,.08);position:sticky;top:0;background:rgba(11,16,32,.85);backdrop-filter: blur(10px)}
+    header h1{margin:0;font-size:18px;letter-spacing:.2px}
+    header p{margin:6px 0 0;color:var(--muted);font-size:13px}
+    main{padding:16px;max-width:1200px;margin:0 auto}
+    .grid{display:grid;gap:14px}
+    @media(min-width:960px){ .grid{grid-template-columns: 1.2fr .8fr} }
+    .card{background:rgba(18,26,51,.8);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+    .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .row > *{flex:1}
+    .row .fit{flex:0 0 auto}
+    h2{margin:0 0 10px;font-size:15px}
+    h3{margin:12px 0 8px;font-size:14px;color:var(--muted);font-weight:600}
+    label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+    input, select, button, textarea{
+      width:100%; padding:10px 10px; border-radius:12px;
+      border:1px solid rgba(255,255,255,.12); background:#0c1330; color:var(--text);
+      outline:none;
+    }
+    textarea{min-height:110px;resize:vertical}
+    input::placeholder{color:rgba(170,179,214,.6)}
+    button{
+      cursor:pointer; border:1px solid rgba(255,255,255,.12);
+      background:linear-gradient(180deg,#182453,#10183a);
+      font-weight:600
+    }
+    button:hover{filter:brightness(1.05)}
+    .btn-ok{background:linear-gradient(180deg,#2ce0a7,#1c8f73);border:none;color:#06130f}
+    .btn-bad{background:linear-gradient(180deg,#ff7a7a,#ff4d4d);border:none;color:#1a0505}
+    .btn-warn{background:linear-gradient(180deg,#ffe066,#fab005);border:none;color:#1a1205}
+    .pill{display:inline-flex;gap:8px;align-items:center;border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)}
+    .pill b{color:var(--text)}
+    table{width:100%;border-collapse:collapse;overflow:hidden;border-radius:12px;border:1px solid rgba(255,255,255,.08)}
+    th,td{padding:10px;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px}
+    th{color:var(--muted);text-align:left;font-weight:600;background:rgba(0,0,0,.15)}
+    tr:last-child td{border-bottom:none}
+    .muted{color:var(--muted)}
+    .small{font-size:12px}
+    .right{text-align:right}
+    .two{display:grid;gap:10px}
+    @media(min-width:720px){ .two{grid-template-columns:1fr 1fr} }
+    .toast{margin-top:10px;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.12);display:none}
+    .toast.ok{display:block;background:rgba(32,201,151,.12);border-color:rgba(32,201,151,.35)}
+    .toast.warn{display:block;background:rgba(255,212,59,.12);border-color:rgba(255,212,59,.35)}
+    .toast.bad{display:block;background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.35)}
+    .divider{height:1px;background:rgba(255,255,255,.08);margin:12px 0}
+    .nowrap{white-space:nowrap}
+    .kpi{display:flex;gap:10px;flex-wrap:wrap}
+    .kpi .card{flex:1;min-width:220px}
+    .kpi .value{font-size:20px;font-weight:800}
+    .stocklow{color:var(--warn);font-weight:700}
+    .out{color:var(--bad);font-weight:700}
+  </style>
+</head>
+<body>
+<header>
+  <h1>🛍️ Tienda online + Contabilidad + Comunicación con Almacén</h1>
+  <p>Catálogo, carrito, descuentos, devoluciones (cliente y proveedor), y mensajes/alertas al almacén. Todo se guarda en tu navegador (localStorage).</p>
+</header>
+
+<main class="grid">
+  <!-- IZQUIERDA: TIENDA -->
+  <section class="card">
+    <h2>🛒 Tienda online</h2>
+
+    <div class="row">
+      <div>
+        <label>Buscar producto</label>
+        <input id="search" placeholder="Ej: camiseta, pantalón..." />
+      </div>
+      <div class="fit">
+        <label>&nbsp;</label>
+        <button id="btnSeed" class="btn-warn" title="Crea productos de ejemplo">Cargar ejemplo</button>
+      </div>
+      <div class="fit">
+        <label>&nbsp;</label>
+        <button id="btnReset" class="btn-bad" title="Borra todos los datos">Reset total</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <h3>Catálogo</h3>
+    <div class="small muted">* Solo se muestran productos con stock &gt; 0. El stock se actualiza con compras/ventas/devoluciones.</div>
+    <div style="margin-top:10px; overflow:auto">
+      <table>
+        <thead>
+        <tr>
+          <th>Producto</th>
+          <th class="right">Precio</th>
+          <th class="right">Stock</th>
+          <th class="right">Añadir</th>
+        </tr>
+        </thead>
+        <tbody id="catalogBody"></tbody>
+      </table>
+    </div>
+
+    <div class="divider"></div>
+
+    <h3>Carrito</h3>
+    <div style="overflow:auto">
+      <table>
+        <thead>
+        <tr>
+          <th>Producto</th>
+          <th class="right">€/ud</th>
+          <th class="right">Unid.</th>
+          <th class="right">Total</th>
+          <th class="right">Quitar</th>
+        </tr>
+        </thead>
+        <tbody id="cartBody"></tbody>
+      </table>
+    </div>
+
+    <div class="two" style="margin-top:12px">
+      <div class="card" style="padding:12px">
+        <h3 style="margin-top:0">Descuento</h3>
+        <div class="row">
+          <div>
+            <label>Tipo</label>
+            <select id="discType">
+              <option value="none">Sin descuento</option>
+              <option value="percent">% sobre el total</option>
+              <option value="fixed">Importe fijo (€)</option>
+            </select>
+          </div>
+          <div>
+            <label>Valor</label>
+            <input id="discValue" type="number" min="0" step="0.01" value="0" />
+          </div>
+        </div>
+        <div class="small muted">El descuento se aplica al checkout (venta). En devolución cliente puedes indicar descuento también.</div>
+      </div>
+
+      <div class="card" style="padding:12px">
+        <h3 style="margin-top:0">Checkout</h3>
+        <div class="kpi" style="gap:8px">
+          <span class="pill"><span class="muted">Subtotal:</span> <b id="kpiSubtotal">0.00 €</b></span>
+          <span class="pill"><span class="muted">Descuento:</span> <b id="kpiDiscount">0.00 €</b></span>
+          <span class="pill"><span class="muted">Total:</span> <b id="kpiTotal">0.00 €</b></span>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <div>
+            <label>Cliente (opcional)</label>
+            <input id="customer" placeholder="Nombre / referencia" />
+          </div>
+          <div class="fit">
+            <label>&nbsp;</label>
+            <button id="btnCheckout" class="btn-ok">Cobrar y vender</button>
+          </div>
+        </div>
+        <div class="toast" id="toastShop"></div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <h3>↩️ Devolución de cliente</h3>
+    <div class="two">
+      <div>
+        <label>Producto</label>
+        <select id="retClientProduct"></select>
+      </div>
+      <div>
+        <label>Unidades</label>
+        <input id="retClientQty" type="number" min="1" step="1" value="1" />
+      </div>
+      <div>
+        <label>Precio reembolso €/ud (si no, deja vacío para usar precio actual)</label>
+        <input id="retClientPrice" type="number" min="0" step="0.01" placeholder="Ej: 12.99" />
+      </div>
+      <div>
+        <label>Descuento devolución</label>
+        <div class="row">
+          <select id="retClientDiscType">
+            <option value="none">Sin descuento</option>
+            <option value="percent">% </option>
+            <option value="fixed">€ fijo</option>
+          </select>
+          <input id="retClientDiscValue" type="number" min="0" step="0.01" value="0" />
+        </div>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnReturnClient" class="btn-warn">Procesar devolución cliente</button>
+    </div>
+    <div class="toast" id="toastReturnClient"></div>
+  </section>
+
+  <!-- DERECHA: ADMIN / CONTABLE / ALMACÉN -->
+  <aside class="grid" style="gap:14px">
+    <section class="card">
+      <h2>📊 Contabilidad (neto)</h2>
+      <div class="kpi">
+        <div class="card" style="padding:12px">
+          <div class="muted small">Gastos (compras − devoluciones proveedor)</div>
+          <div class="value" id="kpiGastos">0.00 €</div>
+        </div>
+        <div class="card" style="padding:12px">
+          <div class="muted small">Ingresos (ventas − devoluciones cliente)</div>
+          <div class="value" id="kpiIngresos">0.00 €</div>
+        </div>
+        <div class="card" style="padding:12px">
+          <div class="muted small">Balance</div>
+          <div class="value" id="kpiBalance">0.00 €</div>
+        </div>
+      </div>
+      <div class="divider"></div>
+      <div class="row">
+        <button id="btnDownloadLog">⬇️ Descargar mensajes almacén (.txt)</button>
+        <button id="btnClearLog" class="btn-bad">Vaciar mensajes</button>
+      </div>
+      <div class="toast" id="toastAdmin"></div>
+    </section>
+
+    <section class="card">
+      <h2>🏷️ Admin: compras a proveedor</h2>
+      <div class="two">
+        <div>
+          <label>Producto</label>
+          <input id="buyName" placeholder="Ej: Camiseta blanca" />
+        </div>
+        <div>
+          <label>Unidades compradas</label>
+          <input id="buyQty" type="number" min="1" step="1" value="10" />
+        </div>
+        <div>
+          <label>Coste €/ud (proveedor)</label>
+          <input id="buyCost" type="number" min="0" step="0.01" value="6.50" />
+        </div>
+        <div>
+          <label>Precio €/ud (venta)</label>
+          <input id="buyPrice" type="number" min="0" step="0.01" value="15.00" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnBuy" class="btn-ok">Registrar compra</button>
+      </div>
+      <div class="small muted">La compra aumenta stock y suma gastos. También envía mensaje al almacén.</div>
+      <div class="toast" id="toastBuy"></div>
+
+      <div class="divider"></div>
+
+      <h3>↩️ Devolución a proveedor</h3>
+      <div class="two">
+        <div>
+          <label>Producto</label>
+          <select id="retProvProduct"></select>
+        </div>
+        <div>
+          <label>Unidades</label>
+          <input id="retProvQty" type="number" min="1" step="1" value="1" />
+        </div>
+        <div>
+          <label>Abono €/ud (si no, deja vacío para usar coste actual)</label>
+          <input id="retProvCost" type="number" min="0" step="0.01" placeholder="Ej: 5.80" />
+        </div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button id="btnReturnProvider" class="btn-warn">Procesar devolución proveedor</button>
+      </div>
+      <div class="toast" id="toastReturnProvider"></div>
+    </section>
+
+    <section class="card">
+      <h2>📦 Almacén (mensajes y alertas)</h2>
+      <div class="row">
+        <div class="pill"><span class="muted">Stock mínimo:</span> <b id="minStockPill">5</b></div>
+        <div>
+          <label>Cambiar stock mínimo</label>
+          <input id="minStock" type="number" min="0" step="1" value="5" />
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <h3>Inventario</h3>
+      <div style="overflow:auto">
+        <table>
+          <thead>
+          <tr>
+            <th>Producto</th>
+            <th class="right">Coste</th>
+            <th class="right">Precio</th>
+            <th class="right">Stock</th>
+          </tr>
+          </thead>
+          <tbody id="invBody"></tbody>
+        </table>
+      </div>
+
+      <div class="divider"></div>
+
+      <h3>Mensajes</h3>
+      <textarea id="warehouseLog" readonly></textarea>
+      <div class="small muted">Aquí se registran entradas/salidas, avisos y alertas de stock bajo.</div>
+    </section>
+  </aside>
+</main>
+
+<script>
+/** =========================
+ *  Estado + Persistencia
+ *  ========================= */
+const LS_KEY = "tienda_online_contable_v1";
+
+const state = loadState() ?? {
+  inventory: {
+    // "Camiseta blanca": { stock: 10, cost: 6.5, price: 15.0 }
+  },
+  expenses: 0,   // gastos netos
+  income: 0,     // ingresos netos
+  warehouseLog: "",
+  minStock: 5,
+  cart: {} // { productName: qty }
+};
+
+function saveState(){
+  localStorage.setItem(LS_KEY, JSON.stringify(state));
+}
+
+function loadState(){
+  try{
+    const raw = localStorage.getItem(LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  }catch{ return null; }
+}
+
+function money(n){ return (Math.round((n + Number.EPSILON) * 100) / 100).toFixed(2); }
+function now(){
+  const d = new Date();
+  const pad = (x)=>String(x).padStart(2,"0");
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function logWarehouse(msg){
+  const line = `[${now()}] ${msg}`;
+  state.warehouseLog = (state.warehouseLog ? state.warehouseLog + "\n" : "") + line;
+  saveState();
+  renderAll();
+}
+
+function toast(el, type, text){
+  el.className = "toast " + type;
+  el.textContent = text;
+  setTimeout(()=>{ el.className = "toast"; el.textContent=""; }, 3500);
+}
+
+function ensureProduct(name, cost, price){
+  if(!state.inventory[name]){
+    state.inventory[name] = { stock: 0, cost: Number(cost)||0, price: Number(price)||0 };
+  }
+}
+
+/** =========================
+ *  Reglas de negocio
+ *  ========================= */
+function alertLowStock(name){
+  const p = state.inventory[name];
+  if(!p) return;
+  if(p.stock <= state.minStock){
+    logWarehouse(`ALERTA: Stock bajo de '${name}'. Quedan ${p.stock} unidades (mínimo ${state.minStock}).`);
+  }
+}
+
+function applyDiscount(subtotal, discType, discValue){
+  const v = Number(discValue)||0;
+  let discount = 0;
+  if(discType === "percent"){
+    const pct = Math.max(0, Math.min(100, v));
+    discount = subtotal * (pct/100);
+  }else if(discType === "fixed"){
+    discount = Math.max(0, Math.min(subtotal, v));
+  }
+  return discount;
+}
+
+function buyFromSupplier({name, qty, cost, price}){
+  name = (name||"").trim();
+  qty = Number(qty)||0;
+  cost = Number(cost)||0;
+  price = Number(price)||0;
+  if(!name || qty <= 0 || cost < 0 || price < 0) throw new Error("Datos de compra inválidos.");
+
+  ensureProduct(name, cost, price);
+  state.inventory[name].cost = cost;
+  state.inventory[name].price = price;
+  state.inventory[name].stock += qty;
+
+  const total = qty * cost;
+  state.expenses += total;
+
+  logWarehouse(`Entrada de stock: +${qty} '${name}' (coste ${money(cost)} €/ud). Stock actual: ${state.inventory[name].stock}.`);
+}
+
+function sellToCustomer({customer, discType, discValue}){
+  // vende todo lo del carrito
+  const items = Object.entries(state.cart).filter(([,q]) => q>0);
+  if(items.length === 0) throw new Error("El carrito está vacío.");
+
+  // comprobar stock
+  for(const [name, qty] of items){
+    const p = state.inventory[name];
+    if(!p) throw new Error(`Producto inexistente: ${name}`);
+    if(qty > p.stock) throw new Error(`No hay stock suficiente de '${name}'. Stock: ${p.stock}, pedido: ${qty}`);
+  }
+
+  // subtotal
+  let subtotal = 0;
+  for(const [name, qty] of items){
+    subtotal += qty * state.inventory[name].price;
+  }
+
+  const discount = applyDiscount(subtotal, discType, discValue);
+  const total = subtotal - discount;
+
+  // actualizar stock + contabilidad
+  for(const [name, qty] of items){
+    state.inventory[name].stock -= qty;
+    logWarehouse(`Salida de stock: -${qty} '${name}' (venta ${money(state.inventory[name].price)} €/ud). Stock actual: ${state.inventory[name].stock}.`);
+    alertLowStock(name);
+  }
+
+  state.income += total;
+
+  const who = (customer||"").trim();
+  logWarehouse(`VENTA ${who ? "a '"+who+"'" : ""}: Subtotal ${money(subtotal)} €, descuento ${money(discount)} €, total cobrado ${money(total)} €.`);
+
+  // vaciar carrito
+  state.cart = {};
+  saveState();
+}
+
+function returnFromClient({name, qty, unitPrice, discType, discValue}){
+  name = (name||"").trim();
+  qty = Number(qty)||0;
+  if(!state.inventory[name]) throw new Error("Producto no existe en inventario.");
+  if(qty <= 0) throw new Error("Unidades inválidas.");
+
+  const price = (unitPrice === "" || unitPrice === null || unitPrice === undefined)
+    ? state.inventory[name].price
+    : Number(unitPrice);
+
+  if(price < 0) throw new Error("Precio de reembolso inválido.");
+
+  const subtotal = qty * price;
+  const discount = applyDiscount(subtotal, discType, discValue);
+  const refund = subtotal - discount;
+
+  state.inventory[name].stock += qty;
+  state.income -= refund; // reembolso reduce ingresos netos
+
+  logWarehouse(`Devolución cliente: +${qty} '${name}' (reembolso ${money(price)} €/ud). Descuento devolución ${money(discount)} €. Total reembolsado: ${money(refund)} €. Stock actual: ${state.inventory[name].stock}.`);
+  saveState();
+}
+
+function returnToSupplier({name, qty, unitCost}){
+  name = (name||"").trim();
+  qty = Number(qty)||0;
+  if(!state.inventory[name]) throw new Error("Producto no existe en inventario.");
+  if(qty <= 0) throw new Error("Unidades inválidas.");
+  if(qty > state.inventory[name].stock) throw new Error(`No hay stock para devolver. Stock: ${state.inventory[name].stock}`);
+
+  const cost = (unitCost === "" || unitCost === null || unitCost === undefined)
+    ? state.inventory[name].cost
+    : Number(unitCost);
+
+  if(cost < 0) throw new Error("Coste/abono inválido.");
+
+  const credit = qty * cost;
+
+  state.inventory[name].stock -= qty;
+  state.expenses -= credit; // abono reduce gastos netos
+
+  logWarehouse(`Devolución a proveedor: -${qty} '${name}' (abono ${money(cost)} €/ud). Total abonado: ${money(credit)} €. Stock actual: ${state.inventory[name].stock}.`);
+  alertLowStock(name);
+  saveState();
+}
+
+/** =========================
+ *  Render
+ *  ========================= */
+const els = {
+  search: document.getElementById("search"),
+  catalogBody: document.getElementById("catalogBody"),
+  cartBody: document.getElementById("cartBody"),
+  invBody: document.getElementById("invBody"),
+  warehouseLog: document.getElementById("warehouseLog"),
+  minStock: document.getElementById("minStock"),
+  minStockPill: document.getElementById("minStockPill"),
+
+  // KPIs
+  kpiGastos: document.getElementById("kpiGastos"),
+  kpiIngresos: document.getElementById("kpiIngresos"),
+  kpiBalance: document.getElementById("kpiBalance"),
+  kpiSubtotal: document.getElementById("kpiSubtotal"),
+  kpiDiscount: document.getElementById("kpiDiscount"),
+  kpiTotal: document.getElementById("kpiTotal"),
+
+  // Discount controls
+  discType: document.getElementById("discType"),
+  discValue: document.getElementById("discValue"),
+
+  // Checkout
+  customer: document.getElementById("customer"),
+
+  // Admin buy
+  buyName: document.getElementById("buyName"),
+  buyQty: document.getElementById("buyQty"),
+  buyCost: document.getElementById("buyCost"),
+  buyPrice: document.getElementById("buyPrice"),
+
+  // Returns
+  retClientProduct: document.getElementById("retClientProduct"),
+  retClientQty: document.getElementById("retClientQty"),
+  retClientPrice: document.getElementById("retClientPrice"),
+  retClientDiscType: document.getElementById("retClientDiscType"),
+  retClientDiscValue: document.getElementById("retClientDiscValue"),
+
+  retProvProduct: document.getElementById("retProvProduct"),
+  retProvQty: document.getElementById("retProvQty"),
+  retProvCost: document.getElementById("retProvCost"),
+
+  // Toasts
+  toastShop: document.getElementById("toastShop"),
+  toastBuy: document.getElementById("toastBuy"),
+  toastReturnClient: document.getElementById("toastReturnClient"),
+  toastReturnProvider: document.getElementById("toastReturnProvider"),
+  toastAdmin: document.getElementById("toastAdmin"),
+};
+
+function renderCatalog(){
+  const q = els.search.value.trim().toLowerCase();
+  const products = Object.entries(state.inventory)
+    .map(([name, p]) => ({name, ...p}))
+    .filter(p => p.stock > 0)
+    .filter(p => !q || p.name.toLowerCase().includes(q))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+
+  els.catalogBody.innerHTML = products.length ? "" : `<tr><td colspan="4" class="muted">No hay productos con stock.</td></tr>`;
+
+  for(const p of products){
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(p.name)}</td>
+      <td class="right nowrap">${money(p.price)} €</td>
+      <td class="right ${p.stock<=state.minStock ? "stocklow" : ""}">${p.stock}</td>
+      <td class="right">
+        <div class="row" style="justify-content:flex-end">
+          <input class="fit" style="width:84px" type="number" min="1" step="1" value="1" data-addqty="${escapeAttr(p.name)}"/>
+          <button class="fit btn-ok" data-add="${escapeAttr(p.name)}" style="width:120px">Añadir</button>
+        </div>
+      </td>
+    `;
+    els.catalogBody.appendChild(tr);
+  }
+}
+
+function renderCart(){
+  const items = Object.entries(state.cart).filter(([,q]) => q>0);
+  els.cartBody.innerHTML = items.length ? "" : `<tr><td colspan="5" class="muted">Carrito vacío.</td></tr>`;
+
+  for(const [name, qty] of items){
+    const p = state.inventory[name];
+    const unit = p?.price ?? 0;
+    const total = unit * qty;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(name)}</td>
+      <td class="right nowrap">${money(unit)} €</td>
+      <td class="right">
+        <input style="width:90px" type="number" min="1" step="1" value="${qty}" data-cartqty="${escapeAttr(name)}"/>
+      </td>
+      <td class="right nowrap">${money(total)} €</td>
+      <td class="right"><button class="btn-bad" data-remove="${escapeAttr(name)}">Quitar</button></td>
+    `;
+    els.cartBody.appendChild(tr);
+  }
+}
+
+function renderInventory(){
+  const rows = Object.entries(state.inventory)
+    .map(([name, p]) => ({name, ...p}))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+
+  els.invBody.innerHTML = rows.length ? "" : `<tr><td colspan="4" class="muted">Inventario vacío.</td></tr>`;
+
+  for(const p of rows){
+    const tr = document.createElement("tr");
+    const stockClass = p.stock === 0 ? "out" : (p.stock<=state.minStock ? "stocklow" : "");
+    tr.innerHTML = `
+      <td>${escapeHtml(p.name)}</td>
+      <td class="right nowrap">${money(p.cost)} €</td>
+      <td class="right nowrap">${money(p.price)} €</td>
+      <td class="right ${stockClass}">${p.stock}</td>
+    `;
+    els.invBody.appendChild(tr);
+  }
+}
+
+function renderKPIs(){
+  const gastos = state.expenses;
+  const ingresos = state.income;
+  const balance = ingresos - gastos;
+
+  els.kpiGastos.textContent = `${money(gastos)} €`;
+  els.kpiIngresos.textContent = `${money(ingresos)} €`;
+  els.kpiBalance.textContent = `${money(balance)} €`;
+
+  const subtotal = cartSubtotal();
+  const discount = applyDiscount(subtotal, els.discType.value, els.discValue.value);
+  const total = subtotal - discount;
+
+  els.kpiSubtotal.textContent = `${money(subtotal)} €`;
+  els.kpiDiscount.textContent = `${money(discount)} €`;
+  els.kpiTotal.textContent = `${money(total)} €`;
+}
+
+function renderWarehouse(){
+  els.warehouseLog.value = state.warehouseLog || "";
+  els.minStock.value = state.minStock;
+  els.minStockPill.textContent = state.minStock;
+}
+
+function renderReturnSelectors(){
+  const names = Object.keys(state.inventory).sort((a,b)=>a.localeCompare(b));
+  els.retClientProduct.innerHTML = names.length ? "" : `<option value="">(sin productos)</option>`;
+  els.retProvProduct.innerHTML = names.length ? "" : `<option value="">(sin productos)</option>`;
+  for(const n of names){
+    const o1 = document.createElement("option"); o1.value = n; o1.textContent = n;
+    const o2 = document.createElement("option"); o2.value = n; o2.textContent = n;
+    els.retClientProduct.appendChild(o1);
+    els.retProvProduct.appendChild(o2);
+  }
+}
+
+function renderAll(){
+  renderCatalog();
+  renderCart();
+  renderInventory();
+  renderKPIs();
+  renderWarehouse();
+  renderReturnSelectors();
+}
+
+function cartSubtotal(){
+  return Object.entries(state.cart).reduce((sum,[name,qty])=>{
+    const p = state.inventory[name];
+    if(!p) return sum;
+    return sum + (p.price * qty);
+  }, 0);
+}
+
+/** =========================
+ *  Eventos
+ *  ========================= */
+document.getElementById("btnSeed").addEventListener("click", ()=>{
+  // Productos de ejemplo + stock
+  try{
+    buyFromSupplier({name:"Camiseta blanca", qty:30, cost:6.5, price:15.0});
+    buyFromSupplier({name:"Pantalón vaquero", qty:18, cost:14.0, price:39.99});
+    buyFromSupplier({name:"Sudadera gris", qty:10, cost:12.5, price:29.99});
+    buyFromSupplier({name:"Chaqueta ligera", qty:6, cost:22.0, price:59.99});
+    toast(els.toastAdmin, "ok", "Ejemplo cargado (compras registradas).");
+  }catch(e){
+    toast(els.toastAdmin, "bad", e.message);
+  }
+});
+
+document.getElementById("btnReset").addEventListener("click", ()=>{
+  if(!confirm("Esto borrará inventario, contabilidad, carrito y mensajes. ¿Continuar?")) return;
+  localStorage.removeItem(LS_KEY);
+  location.reload();
+});
+
+els.search.addEventListener("input", renderCatalog);
+
+els.discType.addEventListener("change", renderKPIs);
+els.discValue.addEventListener("input", renderKPIs);
+
+document.addEventListener("click", (ev)=>{
+  const addBtn = ev.target.closest("[data-add]");
+  if(addBtn){
+    const name = addBtn.getAttribute("data-add");
+    const qtyInput = document.querySelector(`[data-addqty="${cssEscape(name)}"]`);
+    const qty = Math.max(1, Number(qtyInput?.value)||1);
+
+    const p = state.inventory[name];
+    if(!p || p.stock <= 0){
+      toast(els.toastShop, "bad", "No hay stock de ese producto.");
+      return;
+    }
+    const already = state.cart[name] || 0;
+    if(already + qty > p.stock){
+      toast(els.toastShop, "warn", `Stock insuficiente. En carrito: ${already}, stock: ${p.stock}.`);
+      return;
+    }
+    state.cart[name] = already + qty;
+    saveState();
+    renderAll();
+    toast(els.toastShop, "ok", `Añadido al carrito: ${qty} x ${name}`);
+    return;
+  }
+
+  const removeBtn = ev.target.closest("[data-remove]");
+  if(removeBtn){
+    const name = removeBtn.getAttribute("data-remove");
+    delete state.cart[name];
+    saveState();
+    renderAll();
+    return;
+  }
+});
+
+document.addEventListener("input", (ev)=>{
+  const inp = ev.target.closest("[data-cartqty]");
+  if(!inp) return;
+  const name = inp.getAttribute("data-cartqty");
+  const qty = Math.max(1, Number(inp.value)||1);
+  const p = state.inventory[name];
+  if(p && qty > p.stock){
+    inp.value = p.stock;
+    state.cart[name] = p.stock;
+    toast(els.toastShop, "warn", `Ajustado a stock disponible: ${p.stock}`);
+  }else{
+    state.cart[name] = qty;
+  }
+  saveState();
+  renderAll();
+});
+
+document.getElementById("btnCheckout").addEventListener("click", ()=>{
+  try{
+    sellToCustomer({
+      customer: els.customer.value,
+      discType: els.discType.value,
+      discValue: els.discValue.value
+    });
+    els.customer.value = "";
+    toast(els.toastShop, "ok", "Venta realizada y registrada (stock y contabilidad actualizados).");
+  }catch(e){
+    toast(els.toastShop, "bad", e.message);
+  }
+});
+
+document.getElementById("btnBuy").addEventListener("click", ()=>{
+  try{
+    buyFromSupplier({
+      name: els.buyName.value,
+      qty: els.buyQty.value,
+      cost: els.buyCost.value,
+      price: els.buyPrice.value
+    });
+    toast(els.toastBuy, "ok", "Compra registrada correctamente.");
+    els.buyName.value = "";
+  }catch(e){
+    toast(els.toastBuy, "bad", e.message);
+  }
+});
+
+document.getElementById("btnReturnClient").addEventListener("click", ()=>{
+  try{
+    returnFromClient({
+      name: els.retClientProduct.value,
+      qty: els.retClientQty.value,
+      unitPrice: els.retClientPrice.value,
+      discType: els.retClientDiscType.value,
+      discValue: els.retClientDiscValue.value
+    });
+    els.retClientPrice.value = "";
+    toast(els.toastReturnClient, "ok", "Devolución de cliente registrada (reembolso + stock).");
+  }catch(e){
+    toast(els.toastReturnClient, "bad", e.message);
+  }
+});
+
+document.getElementById("btnReturnProvider").addEventListener("click", ()=>{
+  try{
+    returnToSupplier({
+      name: els.retProvProduct.value,
+      qty: els.retProvQty.value,
+      unitCost: els.retProvCost.value
+    });
+    els.retProvCost.value = "";
+    toast(els.toastReturnProvider, "ok", "Devolución a proveedor registrada (abono + stock).");
+  }catch(e){
+    toast(els.toastReturnProvider, "bad", e.message);
+  }
+});
+
+els.minStock.addEventListener("input", ()=>{
+  const v = Math.max(0, Math.floor(Number(els.minStock.value)||0));
+  state.minStock = v;
+  saveState();
+  renderAll();
+});
+
+document.getElementById("btnClearLog").addEventListener("click", ()=>{
+  state.warehouseLog = "";
+  saveState();
+  renderAll();
+  toast(els.toastAdmin, "ok", "Mensajes del almacén vaciados.");
+});
+
+document.getElementById("btnDownloadLog").addEventListener("click", ()=>{
+  const text = state.warehouseLog || "";
+  const blob = new Blob([text], {type:"text/plain;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "mensajes_almacen.txt";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  toast(els.toastAdmin, "ok", "Descarga preparada.");
+});
+
+/** =========================
+ *  Helpers seguridad/HTML
+ *  ========================= */
+function escapeHtml(s){
+  return String(s)
+    .replaceAll("&","&amp;").replaceAll("<","&lt;")
+    .replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
+}
+function escapeAttr(s){ return escapeHtml(s); }
+function cssEscape(s){
+  // Escapado mínimo para querySelector con atributos
+  return String(s).replaceAll(/(["\\])/g, "\\$1");
+}
+
+/** =========================
+ *  Inicio
+ *  ========================= */
+(function init(){
+  // asegurar minStock válido
+  if(typeof state.minStock !== "number" || state.minStock < 0) state.minStock = 5;
+  // asegurar campos
+  state.inventory ||= {};
+  state.cart ||= {};
+  state.expenses ||= 0;
+  state.income ||= 0;
+  state.warehouseLog ||= "";
+
+  saveState();
+  renderAll();
+
+  // Si está vacío, deja un mensaje inicial
+  if(!state.warehouseLog){
+    logWarehouse("Inicio de sesión (app web). Listo para registrar movimientos.");
+  }
+})();
+</script>
+</body>
+</html>
